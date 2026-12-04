@@ -47,7 +47,7 @@ export const dispatchBotWarPanel = (request: Request, bindings: WorkerBindings) 
     if (war) return Response.json({ war: officialArchiveWar(war, tag), identity })
   }
   const schedule = yield* sql<{ war_tag: string | null }>`SELECT war_tag FROM war_schedule
-    WHERE source_clan_tag = ${tag}
+    WHERE (source_clan_tag = ${tag} OR opponent_tag = ${tag})
       AND prep_time BETWEEN ${new Date((prep - 1) * 1000)} AND ${new Date((prep + 1) * 1000)}
     ORDER BY prep_time DESC LIMIT 1`
     .pipe(Effect.mapError((cause) => new DatabaseFailure({ cause, message: "Current war lookup failed" })))
@@ -74,5 +74,10 @@ export const dispatchBotWarPanel = (request: Request, bindings: WorkerBindings) 
     || ![payload.clan?.tag, payload.opponent?.tag].includes(opponentTag)) {
     return yield* new NotFound({ message: "War panel points to a different war" })
   }
-  return Response.json({ war, identity })
+  // Official /clanwarleagues/wars/{warTag} responses omit tag, type, and
+  // attacksPerMember; attach tag/type so the bot recognizes CWL war panels.
+  const responseWar = warTag
+    ? { ...(war as Record<string, unknown>), tag: warTag, type: "cwl" }
+    : war
+  return Response.json({ war: responseWar, identity })
 })

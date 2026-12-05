@@ -16,6 +16,7 @@ export async function verifyPublicJoinLeave({db,origin}) {
     const pp='/v2/player/'+encodeURIComponent(player)+'/join-leave',cp='/v2/clan/'+encodeURIComponent(clan)+'/join-leave'
     const p=await read(pp+'?limit=1');assert.equal(p.body.items.length,1);assert.equal(p.body.available,2);assert.equal(p.body.items[0].type,'leave');assert.equal(p.response.headers.get('access-control-allow-origin'),'*')
     const c=await read(cp+'?limit=1');assert.equal(c.body.items.length,1);assert.equal(c.body.available,3);assert.equal(c.body.uniquePlayers,0)
+    const clanAfter=await read(cp+'?time[after]='+encodeURIComponent(new Date(middle.getTime()+1).toISOString()));assert.equal(clanAfter.body.items.length,1);assert.equal(clanAfter.body.items[0].tag,other)
     const earlier=await read(pp+'?time[before]='+encodeURIComponent(new Date(middle.getTime()-1).toISOString()));assert.equal(earlier.body.items.length,1);assert.equal(earlier.body.items[0].type,'join')
     const totals=await read(pp+'/totals');assert.equal(totals.body.items[0].clan.tag,clan)
     await read(pp+'?limit=invalid',400)

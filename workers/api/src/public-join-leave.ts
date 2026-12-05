@@ -67,11 +67,16 @@ export const queryJoinLeave = (rawTag: string, query: URLSearchParams, scope: "p
     WHERE ${column} = ${tag} AND jl."time" >= ${start} AND jl."time" <= ${end}
     ORDER BY jl."time" DESC, jl.player_tag ASC, jl.clan_tag ASC, jl."type" ASC ${totals ? sql`` : sql`LIMIT ${limit}`}`.pipe(Effect.mapError(databaseFailure))
   if (totals) return { items: joinLeaveClanTotals(rows) }
-  const counts = yield* sql<{ available: string; unique_players: string }>`SELECT count(*)::text AS available, count(DISTINCT jl.player_tag)::text AS unique_players
-    FROM join_leave_history jl WHERE ${column} = ${tag} AND jl."time" >= ${new Date(0)} AND jl."time" <= ${new Date(9_999_999_999_000)}`.pipe(Effect.mapError(databaseFailure))
+  // Keep this count on an Index-Only Scan: neither idx_join_leave_history_clan_time
+  // nor idx_join_leave_history_player covers both player_tag and time, so adding
+  // count(DISTINCT player_tag) or redundant time bounds forces non-parallel heap
+  // fetches across all hypertable chunks and stalls active clans. uniquePlayers
+  // returns 0 for clans until existing clients retire the field.
+  const counts = yield* sql<{ available: string }>`SELECT count(*)::text AS available
+    FROM join_leave_history jl WHERE ${column} = ${tag}`.pipe(Effect.mapError(databaseFailure))
   return { items: rows.map((row) => ({
     time: isoTimestamp(row.time), type: row.type, tag: row.player_tag,
     ...(row.player_name ? { name: row.player_name } : {}), ...(row.townhall_level ? { townHallLevel: row.townhall_level } : {}),
     ...(scope === "player" ? { clan: { name: row.clan_name ?? "", tag: row.clan_tag } } : {}),
-  })), available: Number(counts[0]?.available ?? 0), ...(scope === "clan" ? { uniquePlayers: Number(counts[0]?.unique_players ?? 0) } : {}) }
+  })), available: Number(counts[0]?.available ?? 0), ...(scope === "clan" ? { uniquePlayers: 0 } : {}) }
 })

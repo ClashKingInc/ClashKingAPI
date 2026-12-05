@@ -62,18 +62,20 @@ export const queryJoinLeave = (rawTag: string, query: URLSearchParams, scope: "p
   const { start, end, limit } = yield* publicHistoryOptions(totals ? new URLSearchParams() : query)
   const sql = yield* SqlClient.SqlClient
   const column = scope === "player" ? sql`jl.player_tag` : sql`jl.clan_tag`
-  const rows = yield* sql<JoinLeaveRow>`SELECT jl."time", jl."type", jl.clan_tag, jl.player_tag, jl.player_name, jl.townhall_level, bc.name AS clan_name
+  const rowsQuery = sql<JoinLeaveRow>`SELECT jl."time", jl."type", jl.clan_tag, jl.player_tag, jl.player_name, jl.townhall_level, bc.name AS clan_name
     FROM join_leave_history jl LEFT JOIN basic_clan bc ON bc.tag = jl.clan_tag
     WHERE ${column} = ${tag} AND jl."time" >= ${start} AND jl."time" <= ${end}
     ORDER BY jl."time" DESC, jl.player_tag ASC, jl.clan_tag ASC, jl."type" ASC ${totals ? sql`` : sql`LIMIT ${limit}`}`.pipe(Effect.mapError(databaseFailure))
-  if (totals) return { items: joinLeaveClanTotals(rows) }
+  if (totals) return { items: joinLeaveClanTotals(yield* rowsQuery) }
   // Keep this count on an Index-Only Scan: neither idx_join_leave_history_clan_time
   // nor idx_join_leave_history_player covers both player_tag and time, so adding
   // count(DISTINCT player_tag) or redundant time bounds forces non-parallel heap
-  // fetches across all hypertable chunks and stalls active clans. uniquePlayers
-  // returns 0 for clans until existing clients retire the field.
-  const counts = yield* sql<{ available: string }>`SELECT count(*)::text AS available
+  // fetches across all hypertable chunks and stalls active clans. Run it
+  // concurrently as a separate query so Hyperdrive caches it across pagination
+  // pages; uniquePlayers returns 0 for clans until existing clients retire the field.
+  const countsQuery = sql<{ available: string }>`SELECT count(*)::text AS available
     FROM join_leave_history jl WHERE ${column} = ${tag}`.pipe(Effect.mapError(databaseFailure))
+  const [rows, counts] = yield* Effect.all([rowsQuery, countsQuery], { concurrency: 2 })
   return { items: rows.map((row) => ({
     time: isoTimestamp(row.time), type: row.type, tag: row.player_tag,
     ...(row.player_name ? { name: row.player_name } : {}), ...(row.townhall_level ? { townHallLevel: row.townhall_level } : {}),

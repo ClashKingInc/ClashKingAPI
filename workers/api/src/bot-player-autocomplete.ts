@@ -59,10 +59,10 @@ export const dispatchBotPlayerAutocomplete = (request: Request) => Effect.gen(fu
   }
   if (legends) {
     const items = yield* sql<{name:string;tag:string;townHallLevel:number}>`
-      SELECT COALESCE(NULLIF(r.player_name,''),p.name,r.player_tag) AS name,r.player_tag AS tag,COALESCE(p.townhall_level,0) AS "townHallLevel"
-      FROM legend_rankings_current r LEFT JOIN basic_player p ON p.tag=r.player_tag
-      WHERE (${query}='' OR strpos(lower(r.player_name),lower(${query}))>0 OR strpos(lower(r.player_tag),lower(${query}))>0)
-      ORDER BY r.rank,r.player_tag LIMIT 25
+      SELECT COALESCE(NULLIF(r.name,''),p.name,r.tag) AS name,r.tag AS tag,COALESCE(p.townhall_level,0) AS "townHallLevel"
+      FROM legend_rankings_current r LEFT JOIN basic_player p ON p.tag=r.tag
+      WHERE (${query}='' OR strpos(lower(r.name),lower(${query}))>0 OR strpos(lower(r.tag),lower(${query}))>0)
+      ORDER BY r.global_rank,r.tag LIMIT 25
     `.pipe(Effect.mapError(cause=>new DatabaseFailure({cause,message:"Legend suggestions are unavailable"})))
     return Response.json({items})
   }

@@ -39,6 +39,10 @@ try{
  assert.deepEqual((await read(`/v2/bot/users/${actor}/search-suggestions?type=clan`)).data.items.map(x=>x.tag),[clan]);
  const roster=await read(`/v2/bot/servers/${server}/player-autocomplete?legendsOnly=true`);assert.equal(roster.status,200,JSON.stringify(roster.data));assert.deepEqual(roster.data.items.map(x=>x.tag),[p1]);
  assert.equal((await read(`/v2/bot/servers/${server}/player-autocomplete`)).data.items.length,2);
+ const p3='#PYLQGRJ9';
+ await db.query("INSERT INTO legend_rankings_current(tag,global_rank,trophies,name) VALUES($1,1,6100,'Legend One'),($2,2,6050,'Top Two')",[p1,p3]);
+ const legendsAll=await read('/v2/bot/legends/player-autocomplete');assert.equal(legendsAll.status,200,JSON.stringify(legendsAll.data));assert.deepEqual(legendsAll.data.items.map(x=>({tag:x.tag,name:x.name,th:x.townHallLevel})),[{tag:p1,name:'Legend One',th:18},{tag:p3,name:'Top Two',th:0}]);
+ const legendsQuery=await read('/v2/bot/legends/player-autocomplete?query=top');assert.equal(legendsQuery.status,200,JSON.stringify(legendsQuery.data));assert.deepEqual(legendsQuery.data.items.map(x=>x.tag),[p3]);
  assert.equal((await db.query("SELECT count(*)::int n FROM user_recent_searches WHERE user_id=$1 AND entity_type='player' AND tag=$2",[actor,p2])).rows[0].n,1);
- console.log('PASS actual API + PostgreSQL: private recent/bookmark sources, successful search persistence, server roster and Legend filtering.');
+ console.log('PASS actual API + PostgreSQL: private recent/bookmark sources, successful search persistence, server roster, Legend rankings autocomplete, and Legend filtering.');
 }finally{child.kill('SIGTERM');discord.closeAllConnections();await new Promise(r=>discord.close(r));await db.end();}
